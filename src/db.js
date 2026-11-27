@@ -1,7 +1,3 @@
-// IndexedDB の読み書き。service worker からだけ使う。
-//   fieldSets: 「すべてのフィールドを保存」の中身。オリジンごとに1件
-// 版 1 にあった snapshots(自動保存の履歴)は、2.1 で自動保存をなくしたので版 2 で消す。
-
 const DB_NAME = "form-rewind";
 const DB_VERSION = 2;
 const OLD_SNAPSHOTS = "snapshots";
@@ -34,7 +30,6 @@ function done(request) {
   });
 }
 
-// トランザクションが完了してから fn の結果を返す(書き込みが確定する前に返さない)。
 async function run(storeName, mode, fn) {
   const db = await open();
   return new Promise((resolve, reject) => {
@@ -51,12 +46,10 @@ export function getFieldSet(origin) {
   return run(FIELD_SETS, "readonly", (s) => done(s.get(origin)));
 }
 
-// 読んで混ぜて書くまでを1つのトランザクションで行う。同じオリジンの iframe とページ本体が
-// 同時に保存しても、IndexedDB が readwrite を順番に流すので片方の分が消えない。
 export function updateFieldSet(origin, update) {
   return run(FIELD_SETS, "readwrite", async (s) => {
     const record = update(await done(s.get(origin)));
-    if (record) await done(s.put(record)); // null なら書かない(編集画面の競合時)
+    if (record) await done(s.put(record));
     return record;
   });
 }

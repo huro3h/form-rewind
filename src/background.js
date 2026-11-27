@@ -1,5 +1,3 @@
-// service worker。「すべてのフィールドを保存」の読み書き・送り主の検証・バッジ。
-// 状態はすべて IndexedDB と chrome.storage.local にあり、ここはメモリに何も持たない。
 import "./settings.js";
 import * as DB from "./db.js";
 
@@ -8,14 +6,11 @@ const SETTINGS_KEY = globalThis.FORM_REWIND_SETTINGS_KEY;
 
 const MAX_FIELDS = 1000;
 const MAX_CHARS = 5 * 1000 * 1000;
-// 読み込んだ項目数のバッジの色。
 const LOADED_COLOR = "#1a73e8";
-const LOADED_PREFIX = "loaded:"; // chrome.storage.session のキー。loaded:<tabId>:<frameId>
-// 2.0 までの自動保存の設定。2.1 で自動保存をなくしたので、更新時に消す。
+const LOADED_PREFIX = "loaded:";
 const OBSOLETE_SETTINGS = ["autosave", "maxPerPage", "retentionDays", "showToast", "pausedDomains", "enabledDomains"];
 const EXTENSION_ORIGIN = new URL(chrome.runtime.getURL("")).origin;
 
-// ページ(content script)から受け付けるのはこれだけ。残りは拡張機能のページ専用。
 const CONTENT_MESSAGES = new Set([
   "GET_FIELD_SET",
   "SAVE_FIELD_SET",
@@ -23,15 +18,10 @@ const CONTENT_MESSAGES = new Set([
   "FIELDS_LOADED",
 ]);
 
-// ---- 設定 ----
-
 async function getSettings() {
   const stored = await chrome.storage.local.get(SETTINGS_KEY);
   return { ...DEFAULTS, ...stored[SETTINGS_KEY] };
 }
-
-// ---- 送り主の検証 ----
-// ページは自分のオリジンのデータにしか触れない。よそのサイトの保存内容を読み書きさせない。
 
 function originOf(sender) {
   try {
@@ -59,8 +49,6 @@ function keysOfUrl(url) {
   }
 }
 
-// ---- ポップアップ向け ----
-
 async function pageInfo(tabId) {
   const tab = await chrome.tabs.get(tabId);
   const keys = keysOfUrl(tab.url);
@@ -85,8 +73,6 @@ async function stats() {
   };
 }
 
-// ---- すべてのフィールドを保存 ----
-
 async function saveFieldSet(origin, entries, radioGroups) {
   if (!entries || typeof entries !== "object" || JSON.stringify(entries).length > MAX_CHARS) {
     return { ok: false, error: "INVALID" };
@@ -98,7 +84,6 @@ async function saveFieldSet(origin, entries, radioGroups) {
         .filter((k) => k.startsWith(g.prefix) && k !== g.keep)
         .forEach((k) => delete current[k]);
     }
-    // 編集画面で「自動」を外した欄は、保存し直しても外したままにする。
     const merged = { ...current };
     for (const [k, entry] of Object.entries(entries)) {
       merged[k] = current[k]?.auto === false ? { ...entry, auto: false } : entry;
@@ -108,8 +93,6 @@ async function saveFieldSet(origin, entries, radioGroups) {
   return { ok: true, entries: record.entries };
 }
 
-// 編集画面からの保存。開いた時点の updatedAt と違えば、その間にページ側で保存されたので止める
-// (気づかずに上書きして、ページで保存した分を消さないため)。
 async function putFieldSet(origin, entries, baseUpdatedAt) {
   if (!entries || typeof entries !== "object" || JSON.stringify(entries).length > MAX_CHARS) {
     return { ok: false, error: "INVALID" };
@@ -127,16 +110,11 @@ async function putFieldSet(origin, entries, baseUpdatedAt) {
   return { ok: true, updatedAt: record.updatedAt };
 }
 
-// ---- エクスポート / インポート(編集画面から) ----
-
 const EXPORT_FORMAT = "form-rewind-fields";
 const EXPORT_VERSION = 1;
 const TAG_PATTERN = /^[A-Z][A-Z0-9-]*$/;
 const KEY_MAX = 2000;
 
-// 書き出し先のファイルに上書きして git で差分を見るので、書き出した時刻は入れず、
-// サイトはオリジン順に、項目とその中身のキーは名前順に並べる(保存し直しや編集画面での書き換えで
-// キーの並びが変わっても差分にしない)。配列の並びはそのまま
 function sortKeys(value) {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (!value || typeof value !== "object") return value;
@@ -166,7 +144,6 @@ function cleanOrigin(value) {
   }
 }
 
-// ファイルは手で書き換えられている前提で、知っている形の項目だけを拾い直す。
 function cleanEntry(e) {
   if (!e || typeof e !== "object" || typeof e.tag !== "string" || !TAG_PATTERN.test(e.tag)) return null;
   const out = { tag: e.tag, type: typeof e.type === "string" ? e.type : "" };
@@ -200,7 +177,6 @@ function cleanImport(data) {
   return { sites };
 }
 
-// サイトごとに今の内容へ統合する。同じ項目はファイルの内容で上書き、ファイルに無い項目は残す。
 async function importFieldSets(data) {
   if (JSON.stringify(data ?? null).length > MAX_CHARS * 4) return { ok: false, error: "TOO_LARGE" };
   const { sites, error } = cleanImport(data);
@@ -217,10 +193,6 @@ async function importFieldSets(data) {
   }
   return { ok: true, sites: sites.filter((s) => Object.keys(s.entries).length).length, entries };
 }
-
-// ---- バッジ ----
-// 読み込んだ項目数は、フレームごとに別のキーで chrome.storage.session に持つ
-// (同時に報告してくるフレーム同士で読んで書いてを競わせないため)。タブで足して出す。
 
 async function loadedCountOf(tabId) {
   const prefix = `${LOADED_PREFIX}${tabId}:`;
@@ -246,11 +218,8 @@ async function refreshBadge(tabId) {
       title: loaded > 0 ? `Form Rewind(保存したフィールドを ${loaded}項目 読み込みました)` : "Form Rewind",
     });
   } catch {
-    // 閉じたタブなど。印が付かないだけなので放っておく
   }
 }
-
-// ---- メッセージ ----
 
 async function handle(msg, sender) {
   switch (msg.type) {
@@ -313,8 +282,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
-// ---- ショートカット(キーは割り当てない。chrome://extensions/shortcuts で各自設定) ----
-
 const COMMANDS = {
   "01_save-fields": { type: "FIELD_SET_SAVE" },
   "02_load-fields": { type: "FIELD_SET_LOAD", onlyEmpty: false },
@@ -327,11 +294,6 @@ chrome.commands.onCommand.addListener((command, tab) => {
   chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
 });
 
-// ---- 2.0 からの更新 ----
-// 自動保存の履歴(IndexedDB の snapshots)は db.js の版上げで消える。ここでは DB を開いて版上げを済ませ、
-// 使わなくなった設定を消す。onInstalled はブラウザの再起動で読み込み直したときなどに来ないので、
-// service worker が起きるたびに見る(どちらも済んでいれば何もしない)。
-
 async function cleanUpOldData() {
   await DB.allFieldSets();
   const stored = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY];
@@ -343,9 +305,6 @@ async function cleanUpOldData() {
 
 cleanUpOldData().catch((err) => console.error("2.0 からの更新処理に失敗しました", String(err)));
 
-// ---- バッジの更新 ----
-
-// ページを読み込み直したら、読み込んだ項目数は数え直し。
 chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   if (info.status !== "loading") return;
   await clearLoaded(tabId);

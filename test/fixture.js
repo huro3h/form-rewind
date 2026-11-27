@@ -1,4 +1,3 @@
-// テスト用の小さなサーバ。/form(iframe 付き)と、同じ name の欄を別の並びで持つ /form2 を返す。
 const http = require('http');
 
 const PORT = 8766;
@@ -24,7 +23,6 @@ const frame = `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><title>frame</title></head>
 <body><textarea id="note" name="note"></textarea></body></html>`;
 
-// name だけ同じで並びも構造も違うページ。email 欄は 1 秒遅れて描かれる(オートロードの後追いを試す)。
 const form2 = `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><title>form2</title></head>
 <body>

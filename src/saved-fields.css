@@ -26,7 +26,6 @@ h1 {
   gap: 8px;
 }
 
-/* エクスポート先: フォルダ名 / ファイル名の欄 / フォルダを変更 */
 .export-target {
   display: flex;
   flex-wrap: wrap;
@@ -65,7 +64,6 @@ h1 {
   }
 }
 
-/* サイト一覧 */
 .sites h2 {
   margin: 0 0 6px;
   font-weight: 600;
@@ -108,7 +106,6 @@ h1 {
   flex: none;
 }
 
-/* 編集 */
 .editor-head {
   display: flex;
   flex-wrap: wrap;
@@ -241,7 +238,6 @@ textarea.value-input {
   color: var(--danger);
 }
 
-/* 下に固定する保存バー */
 .savebar {
   position: fixed;
   left: 50%;

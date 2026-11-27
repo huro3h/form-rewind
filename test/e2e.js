@@ -1,6 +1,3 @@
-// すべてのフィールドを保存/読み込み/オートロード・バッジ・編集画面・エクスポート/インポートの E2E。
-// 本物のツールバーのポップアップは Playwright から開けないので、popup.html を普通のタブで開き、
-// chrome.tabs.query だけ差し替えて「フォームのタブで開いた」ことにする。
 const { chromium } = require('playwright');
 const { launchBackground } = require('./background-browser.js');
 const os = require('os'), path = require('path'), fs = require('fs');
@@ -19,15 +16,11 @@ const check = (name, ok, detail) => {
 (async () => {
   server.listen(PORT);
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'form-rewind-e2e-'));
-  // ブラウザは裏で起動し、作業中のアプリから前面を奪わない (background-browser.js を参照)。
   const browser = await launchBackground(chromium, { extension: EXT, userDataDir });
-  // ページも裏の窓に1枚ずつ開く。内寸は Playwright の既定ビューポートと同じ 1280×720。
   const openPage = () => browser.openPage('about:blank', { width: 1280, height: 720 });
   const sw = await browser.serviceWorker();
   const extId = new URL(sw.url()).host;
 
-  // service worker から拡張機能の IndexedDB を直接読む。まだ無ければ作らずに空を返す
-  // (ここで空の DB を作ると、拡張機能側の onupgradeneeded が走らなくなる)。
   const dbAll = (store) =>
     sw.evaluate(
       (store) =>
@@ -73,7 +66,6 @@ const check = (name, ok, detail) => {
   const frameOf = (p) => p.frames().find((f) => f.url().endsWith('/frame'));
   const ui = (p) => p.locator('#form-rewind-ui');
 
-  // ---- 入力しただけでは保存しない(2.1 で自動保存をなくした) ----
   await page.goto(`${BASE}/form`);
   await sleep(500);
   await page.fill('#name', '山田太郎');
@@ -89,7 +81,6 @@ const check = (name, ok, detail) => {
   await sleep(2500);
   check('開き直しても復元の案内を出さない', (await ui(page).locator('.toast, .banner').count()) === 0);
 
-  // ---- ポップアップ ----
   const formTabId = await tabIdOf('/form');
   const popup = await openPage();
   popup.on('pageerror', (e) => pageErrors.push(`popup: ${e.message}`));
@@ -108,7 +99,6 @@ const check = (name, ok, detail) => {
   await openPopup();
   check('ポップアップに履歴・自動保存の欄が無い', (await popup.locator('#history, #diff, #pinned, #site-autosave').count()) === 0);
 
-  // ---- すべてのフィールドを保存 / オートロード ----
   await page.fill('#name', '山田太郎');
   await page.fill('#email', 'taro@example.com');
   await page.fill('#body', '保存した本文');
@@ -148,7 +138,6 @@ const check = (name, ok, detail) => {
   check('バッジに読み込んだ項目数が青で出る', autoBadge.text === '3' && autoBadge.color === '26,115,232,255', JSON.stringify(autoBadge));
   check('読み込んでいないページにはバッジを出さない', (await badgeOf(formTabId)).text === '');
 
-  // 手動の読み込み(Shift = 空欄だけ)
   await page2.fill('#body2', '');
   await popup.addInitScript((id) => {
     const real = chrome.tabs;
@@ -174,7 +163,6 @@ const check = (name, ok, detail) => {
   await sleep(2500);
   check('再読み込みすると件数は数え直す', (await badgeOf(form2TabId)).text === '3', (await badgeOf(form2TabId)).text);
 
-  // ---- 保存したフィールドの編集画面 ----
   const editor = await openPage();
   editor.on('pageerror', (e) => pageErrors.push(`editor: ${e.message}`));
   const editorUrl = `chrome-extension://${extId}/src/saved-fields.html?origin=${encodeURIComponent(BASE)}`;
@@ -214,7 +202,6 @@ const check = (name, ok, detail) => {
     (await page2.inputValue('#body2')) === '保存した本文' && (await page2.inputValue('#name2')) === '編集した名前'
   );
 
-  // 編集画面を開いたまま、ページ側で保存し直す → 編集画面からの保存は止まる
   await editor.goto(editorUrl);
   await editor.locator('#rows tr').first().waitFor();
   await page2.fill('#body2', 'ページで書き直した本文');
@@ -235,11 +222,9 @@ const check = (name, ok, detail) => {
   check('ページで保存し直しても「自動」を外したままにする', conflictEntry('@body')?.auto === false);
   await editor.locator('#revert').click();
   await sleep(300);
-  // form2 の本文欄にはラベルが無いので、保存し直した後の項目名は name の「body」になる。
   const bodyRow = editor.locator('#rows tr').filter({ has: editor.locator('.field-key', { hasText: 'name: body' }) });
   check('「元に戻す」で最新を読み直す', (await bodyRow.locator('.value-input').inputValue()) === 'ページで書き直した本文');
 
-  // エクスポート → このサイトの分を消去 → インポートで元に戻る
   const beforeExport = (await dbAll('fieldSets'))[0].entries;
   const [download] = await Promise.all([editor.waitForEvent('download'), editor.locator('#export').click()]);
   const exportPath = await download.path();
@@ -268,7 +253,6 @@ const check = (name, ok, detail) => {
   check(
     'JSON からインポートすると元に戻る(「自動」の設定も)',
     !!imported &&
-      // エクスポートは項目をキー順に並べるので、並びは比べない
       Object.keys(imported.entries).length === Object.keys(beforeExport).length &&
       Object.entries(beforeExport).every(([k, v]) => JSON.stringify(imported.entries[k]) === JSON.stringify(v)) &&
       (await editor.locator('#rows tr').count()) > 0

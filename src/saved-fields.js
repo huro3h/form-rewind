@@ -1,8 +1,5 @@
 "use strict";
 
-// 「すべてのフィールドを保存」の中身を、サイトごとに表で見せて編集する画面。
-// 編集は手元の draft に溜め、「保存」でまとめて書く。開いてからページ側で保存されていたら書かずに止める。
-
 const DEFAULTS = globalThis.FORM_REWIND_DEFAULTS;
 const SETTINGS_KEY = globalThis.FORM_REWIND_SETTINGS_KEY;
 const CONFIRM_MS = 3000;
@@ -29,9 +26,9 @@ const TYPE_LABELS = {
 const $ = (id) => document.getElementById(id);
 
 let origin = null;
-let baseUpdatedAt = null; // 読み込んだ時点の updatedAt。保存時の競合検出に使う
-let saved = {}; // DB にある内容
-let draft = {}; // 編集中の内容
+let baseUpdatedAt = null;
+let saved = {};
+let draft = {};
 
 function send(message) {
   return chrome.runtime.sendMessage(message);
@@ -56,9 +53,6 @@ function showMessage(text, isError = false) {
   clearTimeout(messageTimer);
   messageTimer = setTimeout(() => (el.hidden = true), MESSAGE_MS);
 }
-
-// ---- キーの読み解き ----
-// キーは content.js の setKeyOf が作る「フォーム名@タグ:type@名前(=チェック類の value)」。
 
 function parseKey(key) {
   const m = /^(.*?)@([A-Z]+):([a-z-]*)@(.*)$/.exec(key);
@@ -96,8 +90,6 @@ function displayValue(entry) {
   return entry.value ?? "";
 }
 
-// ---- 変更の追跡 ----
-
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function isDirty() {
@@ -107,7 +99,6 @@ function isDirty() {
 function updateSavebar() {
   const dirty = isDirty();
   $("savebar").hidden = !dirty;
-  // 未保存の編集があるとエクスポートに含まれず、インポートとは競合するので、その間は押せなくする。
   for (const id of ["export", "import", "export-change", "export-name"]) {
     $(id).disabled = dirty;
     $(id).title = dirty ? "先に保存するか元に戻してください" : "";
@@ -124,8 +115,6 @@ function markRow(tr, key) {
   tr.classList.toggle("edited", !same(draft[key], saved[key]));
   updateSavebar();
 }
-
-// ---- 値の編集欄 ----
 
 function valueEditor(key, tr) {
   const entry = draft[key];
@@ -179,7 +168,6 @@ function valueEditor(key, tr) {
     if (entry.tag === "SELECT" && entry.values) {
       update({ values: v.split(/\s*,\s*/).filter(Boolean) });
     } else if (entry.tag === "SELECT") {
-      // 表示名で選ぶ(読み込み側は value → 表示名の順で選択肢を探す)。
       update({ value: v, text: v });
     } else {
       update({ value: v });
@@ -191,8 +179,6 @@ function valueEditor(key, tr) {
   return wrap;
 }
 
-// ---- 表 ----
-
 function renderRows() {
   const tbody = $("rows");
   const query = $("filter").value.trim().toLowerCase();
@@ -201,7 +187,6 @@ function renderRows() {
     const entry = draft[key];
     const { form, ident } = parseKey(key);
     const { title, how } = describeIdent(ident);
-    // ラジオのラベルは選択肢の名前(「B」など)なので、項目名には name を使い、ラベルは値の側に出す。
     const label = entry.type === "radio" ? title : entry.label || title;
     const haystack = [label, ident, form, displayValue(entry)].join(" ").toLowerCase();
     if (query && !haystack.includes(query)) continue;
@@ -275,8 +260,6 @@ function renderMeta() {
     : "保存した項目はありません";
 }
 
-// ---- サイト ----
-
 async function loadSite(nextOrigin) {
   const res = await send({ type: "GET_FIELD_SET", origin: nextOrigin });
   if (!res.ok) {
@@ -329,8 +312,6 @@ async function renderSites(preferred) {
   else $("editor").hidden = true;
 }
 
-// ---- 操作 ----
-
 $("filter").addEventListener("input", renderRows);
 
 $("save").addEventListener("click", async () => {
@@ -352,7 +333,6 @@ $("save").addEventListener("click", async () => {
   await renderSites(origin);
 });
 
-// 元に戻す = DB から読み直す(競合のあとに最新を取り直すのも兼ねる)。
 $("revert").addEventListener("click", () => loadSite(origin));
 
 let deleteArmed = null;
@@ -376,16 +356,12 @@ $("delete-site").addEventListener("click", async () => {
   await renderSites(null);
 });
 
-// ---- エクスポート / インポート ----
-
 const IMPORT_ERRORS = {
   FORMAT: "Form Rewind の「保存したフィールド」のファイルではないか、中身が壊れています。",
   VERSION: "このバージョンでは読めない形式のファイルです。",
   TOO_LARGE: "ファイルが大きすぎます。",
 };
 
-// 書き出し先は、初回に選んだフォルダの中の、欄で決めたファイル名のファイル(export-file.js)。
-// フォルダは名前しか分からない(フルパスは拡張機能から見えない)
 async function showExportTarget() {
   $("export-name").value = await EXPORT_FILE.loadFileName();
   if (!EXPORT_FILE.canPickFolder) {
@@ -398,7 +374,6 @@ async function showExportTarget() {
 }
 
 async function exportFields(chooseDir) {
-  // 欄を書き換えたままボタンを押したときも、その名前で書き出す
   try {
     $("export-name").value = await EXPORT_FILE.saveFileName($("export-name").value);
   } catch (e) {
@@ -426,7 +401,6 @@ async function exportFields(chooseDir) {
   showMessage(`${result.path} に ${res.data.sites.length}サイト・${count}項目をエクスポートしました。`);
 }
 
-// ファイル名は欄から離れたとき・Enter で覚える。使えない名前なら覚えている名前に戻す
 $("export-name").addEventListener("change", async () => {
   try {
     $("export-name").value = await EXPORT_FILE.saveFileName($("export-name").value);
@@ -447,7 +421,7 @@ $("import").addEventListener("click", () => $("import-file").click());
 
 $("import-file").addEventListener("change", async (e) => {
   const file = e.target.files[0];
-  e.target.value = ""; // 同じファイルを続けて選んでも change が来るように
+  e.target.value = "";
   if (!file) return;
   let data;
   try {

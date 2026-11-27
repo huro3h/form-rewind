@@ -1,4 +1,3 @@
-// 各フレームで動く本体。「すべてのフィールドを保存/読み込み/消去」とオートロード。
 (() => {
   "use strict";
 
@@ -9,15 +8,13 @@
   const AUTOLOAD_DEBOUNCE_MS = 300;
 
   let settings = { ...globalThis.FORM_REWIND_DEFAULTS };
-  let fieldSet = null; // このオリジンの「すべてのフィールドを保存」の中身(entries)
-  let autoFilled = new WeakSet(); // オートロードで一度処理した欄。二度入れない
-  // このページを開いてから読み込んだ欄(手動・オートロードとも)。バッジの件数にする。同じ欄は1回だけ数える。
+  let fieldSet = null;
+  let autoFilled = new WeakSet();
   const loadedEls = new WeakSet();
   let loadedCount = 0;
   let autoloadTimer = null;
   let observer = null;
 
-  // 拡張機能の更新後は古いページから送れなくなる(context invalidated)。黙って諦める。
   async function send(message) {
     try {
       return await chrome.runtime.sendMessage(message);
@@ -25,8 +22,6 @@
       return null;
     }
   }
-
-  // ---- 書き込み ----
 
   function writeAll(pairs) {
     const undos = [];
@@ -45,10 +40,6 @@
     return { applied, undoAll };
   }
 
-  // ---- すべてのフィールドを保存 / 読み込み / 消去 ----
-  // AutoFormer+ と同じく、オリジンごとに「フォーム名@欄の名前」をキーにして1組だけ持つ。
-  // URL をキーに含めないので、同じサイトの別ページでも name が同じ欄なら読み込める。
-
   function setKeyOf(el, f) {
     const form = el.form ? el.form.getAttribute("name") || el.form.id || "" : "";
     const ident = f.name || f.id || (f.label ? `label:${f.label}` : `path:${location.origin + location.pathname}|${f.path}`);
@@ -61,7 +52,6 @@
     return { tag, type, value, checked, values, text, rich, label };
   }
 
-  // 保存対象: 文字が入った欄・チェックボックス(オンもオフも)・チェックされたラジオ・セレクト。
   function savableItems() {
     return F.collect().filter(({ el, field: f }) => {
       if (!F.isRendered(el)) return false;
@@ -82,7 +72,6 @@
     items.forEach(({ el, field }) => {
       const key = setKeyOf(el, field);
       entries[key] = entryOf(field);
-      // 同じグループで前回チェックしていたラジオの記録は消す。残すと読み込み時にどちらが勝つか決まらない。
       if (field.type === "radio") radioGroups.push({ keep: key, prefix: key.slice(0, key.lastIndexOf("=") + 1) });
     });
     const res = await send({ type: "SAVE_FIELD_SET", origin: location.origin, entries, radioGroups });
@@ -108,9 +97,7 @@
       const entry = fieldSet[setKeyOf(el, field)];
       if (!entry) return;
       if (auto) {
-        // 編集画面で「自動」を外した欄は、手動の読み込みでだけ入れる。
         if (entry.auto === false) return;
-        // オートロードは一度だけ、しかも空欄にだけ入れる。打った内容を後から上書きしないため。
         if (autoFilled.has(el)) return;
         autoFilled.add(el);
         if (F.isFilled(el)) return;
@@ -157,8 +144,6 @@
     if (IS_TOP) UI.showToast(res && res.ok ? "このサイトの保存したフィールドを消去しました" : "消去できませんでした");
   }
 
-  // ---- オートロード ----
-
   function scheduleAutoload() {
     clearTimeout(autoloadTimer);
     autoloadTimer = setTimeout(() => loadFieldSet({ auto: true }), AUTOLOAD_DEBOUNCE_MS);
@@ -168,7 +153,6 @@
     return node.nodeType === Node.ELEMENT_NODE && (node.matches(F.FIELD_SELECTOR) || node.querySelector(F.FIELD_SELECTOR));
   }
 
-  // 後から描かれるフォーム(SPA・モーダル)にも入れるため、入力欄が足されたら読み込み直す。
   function startAutoloadObserver() {
     if (!settings.autoload || !fieldSet || observer) return;
     observer = new MutationObserver((mutations) => {
@@ -190,9 +174,6 @@
     startAutoloadObserver();
   }
 
-  // ---- 受け口 ----
-
-  // 応答しないと送り手(ポップアップ)の Promise が「応答なし」で reject されるので、受けたら必ず返す。
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     switch (msg && msg.type) {
       case "FIELD_SET_SAVE":
@@ -223,7 +204,7 @@
       const stored = await chrome.storage.local.get(SETTINGS_KEY);
       settings = { ...globalThis.FORM_REWIND_DEFAULTS, ...stored[SETTINGS_KEY] };
     } catch {
-      return; // 拡張機能が更新・削除された直後の古いページ
+      return;
     }
     await initAutoload();
   })();

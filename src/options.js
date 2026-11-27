@@ -23,7 +23,6 @@ async function setSettings(patch) {
   await chrome.storage.local.set({ [SETTINGS_KEY]: { ...(await getSettings()), ...patch } });
 }
 
-// 押し間違いを避けるため、消す操作は2回押させる。
 function confirmButton(button, label, onConfirm) {
   let armed = null;
   button.textContent = label;
@@ -101,7 +100,6 @@ async function renderData() {
 
 $("autoload").addEventListener("change", (e) => setSettings({ autoload: e.target.checked }));
 
-// ポップアップでオートロードを切り替えたときに追随する。
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[SETTINGS_KEY]) renderPrefs();
 });

@@ -1,5 +1,3 @@
-// 入力欄の列挙・値の読み書き。
-// content script の各フレームで読まれる。
 (() => {
   "use strict";
 
@@ -12,9 +10,6 @@
   const LABEL_MAX = 80;
   const BLOCKED_TAGS = "script, style, iframe, frame, object, embed, link, meta, base";
   const BLOCK_TAGS = "p, div, li, h1, h2, h3, h4, h5, h6, tr, blockquote, pre";
-
-  // ---- 位置(パス) ----
-  // XPath ではなく「タグ名[同名兄弟の何番目か]」の並びにする。shadow root をまたぐ所には #shadow を挟む。
 
   function segmentOf(el) {
     let index = 1;
@@ -41,8 +36,6 @@
     return parts.join("/");
   }
 
-  // ---- 列挙 ----
-
   function queryAllDeep(root, out = []) {
     root.querySelectorAll(FIELD_SELECTOR).forEach((el) => out.push(el));
     root.querySelectorAll("*").forEach((el) => {
@@ -66,7 +59,6 @@
     return typeOf(el) === "password" || PASSWORD_AUTOCOMPLETE.test(el.getAttribute("autocomplete") || "");
   }
 
-  // 安全のためではなく、オートロードで検索ボックスに前の検索語が入るのを防ぐために外す。
   function isSearchField(el) {
     if (typeOf(el) === "search" || el.getAttribute("role") === "searchbox") return true;
     if (el.closest('[role="search"]')) return true;
@@ -85,8 +77,6 @@
   function allFields() {
     return queryAllDeep(document).filter(isTarget);
   }
-
-  // ---- ラベル ----
 
   function cleanText(node) {
     return (node.textContent || "").replace(/\s+/g, " ").trim().slice(0, LABEL_MAX);
@@ -123,8 +113,6 @@
     return placeholder ? placeholder.trim().slice(0, LABEL_MAX) : "";
   }
 
-  // ---- 値 ----
-
   function readValue(el) {
     const type = typeOf(el);
     if (type === "checkbox" || type === "radio") return { checked: el.checked, value: el.value };
@@ -137,12 +125,10 @@
     return { value: el.value };
   }
 
-  // ページの初期値から変わっているか。選択式の欄が「入力済み」かの判定に使う。
   function isChanged(el) {
     const type = typeOf(el);
     if (type === "checkbox" || type === "radio") return el.checked !== el.defaultChecked;
     if (el.tagName === "SELECT") {
-      // selected 属性が1つもなければ、単一選択は先頭が初期値(defaultSelected は全部 false になる)。
       const options = Array.from(el.options);
       const hasDefault = options.some((o) => o.defaultSelected);
       return options.some((o, i) => o.selected !== (hasDefault ? o.defaultSelected : !el.multiple && i === 0));
@@ -163,12 +149,10 @@
     };
   }
 
-  // 今のページの全欄を保存用の形にする。
   function collect() {
     return allFields().map((el) => ({ el, field: describe(el) }));
   }
 
-  // 空欄扱いか。文字の欄は空かどうか、選択式の欄は初期状態から動いていないかで見る。
   function isFilled(el) {
     const type = typeOf(el);
     if (type === "checkbox" || type === "radio" || el.tagName === "SELECT") return isChanged(el);
@@ -179,8 +163,6 @@
   function isRendered(el) {
     return el.getClientRects().length > 0;
   }
-
-  // ---- 書き込み ----
 
   function sanitizeHtml(html) {
     const doc = new DOMParser().parseFromString(String(html), "text/html");
@@ -207,7 +189,6 @@
     types.forEach((type) => el.dispatchEvent(new Event(type, { bubbles: true })));
   }
 
-  // React などはプロトタイプの setter を経由しないと値の変化に気づかない。
   function setNativeValue(el, value) {
     const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
@@ -216,7 +197,6 @@
     fire(el, "input", "change");
   }
 
-  // チェックは click() で切り替える。checked を直接書いて click を送ると React 側で二重に反転する。
   function setChecked(el, checked) {
     if (el.checked !== checked) el.click();
   }
@@ -255,7 +235,6 @@
     return true;
   }
 
-  // 書き込む前に呼び、元に戻す関数を返す。ラジオは「前にチェックされていた方」を戻す必要がある。
   function captureUndo(el) {
     if (typeOf(el) === "radio") {
       const scope = el.form || el.getRootNode();
@@ -276,7 +255,6 @@
     return () => writeValue(el, before);
   }
 
-  // 入力が変わったかを比べるための文字列。
   function displayOf(f) {
     if (f.values) return f.values.join(", ");
     if (f.checked !== undefined) return f.checked ? "オン" : "オフ";

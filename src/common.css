@@ -29,7 +29,6 @@
   box-sizing: border-box;
 }
 
-/* display を指定した要素でも hidden 属性を効かせる */
 [hidden] {
   display: none !important;
 }

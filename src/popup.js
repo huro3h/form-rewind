@@ -7,7 +7,7 @@ const CONFIRM_MS = 3000;
 const $ = (id) => document.getElementById(id);
 
 let tabId = null;
-let page = null; // GET_PAGE の結果
+let page = null;
 
 function send(message) {
   return chrome.runtime.sendMessage(message);
@@ -57,11 +57,8 @@ async function refresh() {
   render();
 }
 
-// ---- イベント ----
-
 $("open-options").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
-// すべてのフィールドを保存/読み込み/消去 はタブの全フレームへ直接送る(フレームごとに自分のオリジンの分を扱う)。
 async function sendToTab(message) {
   try {
     await chrome.tabs.sendMessage(tabId, message);
@@ -99,7 +96,6 @@ $("fs-clear").addEventListener("click", async () => {
   clearTimeout(clearArmed);
   clearArmed = null;
   button.textContent = "消去";
-  // フレーム側の消去に加え、ページと通信できない場合に備えて最上位のオリジンはここでも消す。
   await sendToTab({ type: "FIELD_SET_CLEAR" });
   await send({ type: "CLEAR_FIELD_SET", origin: page.origin });
   await refresh();
